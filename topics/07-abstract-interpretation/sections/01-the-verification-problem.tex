@@ -1,0 +1,116 @@
+\section{The verification problem}
+\label{sec:verification}
+
+This topic follows Cousot's course at MIT~\cite{cousot2005course}, whose first
+lectures present the problem that abstract interpretation solves: how to prove
+automatically that a program never goes wrong, knowing that it is impossible to
+do so exactly. The axiomatic semantics of the previous topic proves properties by
+hand, with an invariant chosen by a person. Abstract interpretation computes the
+invariant. Rival and Yi~\cite{rival2020introduction} and Nielson, Nielson and
+Hankin~\cite{nielson1999principles} cover the same material in book form.
+
+\subsection{Testing and proving}
+
+A test runs the program on a few inputs and checks the outputs. It can show
+that a bug exists, but it says nothing about the inputs it did not try. A
+\textbf{static analysis} looks at the program text, without running it, and
+answers a question about \emph{all} its executions: can this division divide by
+zero, can this index leave the array, can this assertion fail?
+
+\begin{definition}
+A \textbf{property} of programs is \textbf{semantic} if it depends only on what
+the program does, not on how it is written. It is \textbf{trivial} if it holds
+for every program or for none.
+\end{definition}
+
+\begin{theorem}[Rice~\cite{rice1953classes}]
+Every non-trivial semantic property of programs in a Turing-complete language is
+undecidable.
+\end{theorem}
+
+``Assertion $a$ never fails'' is semantic and non-trivial, so no algorithm
+decides it for every program. The proof is a reduction from the halting
+problem: the program $P; \mathtt{assert}\ \mathtt{false}$ fails its assertion
+exactly when $P$ halts.
+
+\subsection{Soundness, completeness and false alarms}
+
+Since an exact answer is impossible, an analyzer must sometimes answer
+``I don't know''. The two ways to fail are not equally bad.
+
+\begin{definition}
+An analyzer is \textbf{sound} if every program it declares safe is safe. It is
+\textbf{complete} if every safe program is declared safe. An \textbf{alarm} on a
+safe program is a \textbf{false alarm}.
+\end{definition}
+
+A sound analyzer never misses a bug, but it may raise false alarms. Rice's
+theorem says that a sound, complete and terminating analyzer cannot exist.
+Abstract interpretation gives up completeness and keeps soundness, by computing
+an \textbf{over-approximation} of the set of behaviors of the program: a
+larger set that is easy to represent and to compute. If the larger set avoids
+the forbidden states, so does the real one.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[scale=0.9]
+  \fill[gray!25] (3.2,0.4) rectangle (4.4,2.6);
+  \node[font=\footnotesize, align=center] at (3.8,-0.1) {forbidden};
+  \draw[thick] (1.2,1.5) ellipse (1 and 0.6);
+  \node[font=\footnotesize] at (1.2,1.5) {real};
+  \draw[dashed, thick, rounded corners] (0,0.6) rectangle (2.8,2.4);
+  \node[font=\footnotesize] at (1.4,2.7) {abstraction};
+  \node[font=\small] at (2.2,-0.6) {safe, proved};
+\end{tikzpicture}
+\qquad\qquad
+\begin{tikzpicture}[scale=0.9]
+  \fill[gray!25] (3.2,0.4) rectangle (4.4,2.6);
+  \node[font=\footnotesize, align=center] at (3.8,-0.1) {forbidden};
+  \draw[thick] (1.2,1.5) ellipse (1 and 0.6);
+  \node[font=\footnotesize] at (1.2,1.5) {real};
+  \draw[dashed, thick, rounded corners] (0,0.6) rectangle (3.7,2.4);
+  \node[font=\footnotesize] at (1.8,2.7) {abstraction};
+  \node[font=\small] at (2.2,-0.6) {safe, false alarm};
+\end{tikzpicture}
+\caption{The real behaviors are inside the abstraction. On the left the
+abstraction avoids the forbidden zone, which proves the program safe. On the
+right it touches the zone although the real behaviors do not.}
+\label{fig:false-alarm}
+\end{figure}
+
+Figure~\ref{fig:false-alarm} is the picture behind the whole topic. A more
+precise abstraction gives fewer false alarms but costs more to compute; choosing
+the abstraction is the design decision of every analyzer.
+
+\paragraph{Safety and liveness.} A \textbf{safety} property says that something
+bad never happens, such as an assertion failing; a counterexample is a finite
+execution. A \textbf{liveness} property says that something good eventually
+happens, such as termination; a counterexample is an infinite execution. These
+notes deal with safety, which only needs the set of reachable states.
+
+\subsection{Exercises}
+
+\begin{exercise}
+Write a sound analyzer for ``assertion $a$ never fails'' in one line. Is it useful?
+\end{exercise}
+
+\paragraph{Solution.} Answer ``alarm'' for every program. It is sound, since it
+never declares a program safe, and useless, since every answer is a possible
+false alarm. Soundness alone is easy; the work is in being sound \emph{and}
+precise.
+
+\begin{exercise}
+Show that ``this program never divides by zero'' is undecidable.
+\end{exercise}
+
+\paragraph{Solution.} Given a program $P$, build $P; x := 1 / 0$, where $x$
+does not occur in $P$. It divides by zero if and only if $P$ halts, so a decider
+for divisions by zero would decide the halting problem.
+
+\begin{exercise}
+Is a bug finder that reports only real bugs, but may miss some, sound in the
+sense of this section?
+\end{exercise}
+
+\paragraph{Solution.} No. It has no false alarms, but it may declare a buggy
+program clean. It is the dual choice: it gives up soundness to keep precision.

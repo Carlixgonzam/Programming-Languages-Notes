@@ -1,0 +1,152 @@
+\section{Abstract domains}
+\label{sec:domains}
+
+An \textbf{abstract domain} packages everything the analyzer needs to know
+about a kind of abstract value: the lattice, the abstract operations, and how
+conditions refine values. The course builds its analyzers around such
+interfaces~\cite{cousot2005course}, and the Rascal analyzer of this topic does
+the same with a single data type whose fields are functions:
+
+\codelines{Rascal}{rascal/src/Analyzer.rsc}{7}{19}
+
+\texttt{bottom}, \texttt{top}, \texttt{lub}, \texttt{glb} and \texttt{leq} are the
+lattice; \texttt{constant} is $\alpha(\{n\})$; \texttt{operation} gives the abstract
+$+$, $-$ and $*$; \texttt{restrict} refines a value with a comparison;
+\texttt{widen} and \texttt{narrow} belong to Section~\ref{sec:widening}; and
+\texttt{contains(a, n)} tests $n \in \gamma(a)$, which the tests use to check
+soundness. The analyzer only talks to the domain through these fields, so a new
+domain needs no change to it.
+
+\subsection{Signs}
+
+A sign other than $\bot$ and $\top$ is an \textbf{atom}: $-$, $0$ or $+$. Every
+sign is a set of atoms, $\top$ being all three and $\bot$ none, and that view
+makes the domain short. The lattice operations become set operations:
+
+\codelines{Rascal}{rascal/src/Signs.rsc}{8}{16}
+
+An operation is computed atom by atom and the results are joined. Adding a
+positive and a negative number can give anything:
+
+\codelines{Rascal}{rascal/src/Signs.rsc}{24}{40}
+
+\begin{center}
+\begin{tabular}{c|ccccc}
+$+^\sharp$ & $\bot$ & $-$ & $0$ & $+$ & $\top$ \\ \hline
+$\bot$ & $\bot$ & $\bot$ & $\bot$ & $\bot$ & $\bot$ \\
+$-$ & $\bot$ & $-$ & $-$ & $\top$ & $\top$ \\
+$0$ & $\bot$ & $-$ & $0$ & $+$ & $\top$ \\
+$+$ & $\bot$ & $\top$ & $+$ & $+$ & $\top$ \\
+$\top$ & $\bot$ & $\top$ & $\top$ & $\top$ & $\top$
+\end{tabular}
+\end{center}
+
+Subtraction adds the opposite sign, and multiplication follows the rule of
+signs. Each entry is the best approximation $\alpha \circ {+} \circ \gamma$ of
+Section~\ref{sec:galois}.
+
+\paragraph{Conditions.} After a test such as $x < 0$, the analyzer should know
+that $x$ is negative in the true branch. \texttt{restrict(op, a, b)} keeps the
+atoms $x$ of $a$ for which some atom $y$ of $b$ makes $x\ \mathit{op}\ y$
+possible:
+
+\codelines{Rascal}{rascal/src/Signs.rsc}{42}{54}
+
+Two negative numbers can satisfy $<$, but two zeros cannot, which explains the
+special case in \texttt{possible("<", ...)}.
+
+\subsection{Intervals}
+
+An interval has two bounds, each an integer or an infinity:
+
+\codelines{Rascal}{rascal/src/Intervals.rsc}{6}{8}
+
+The operations are the familiar interval arithmetic,
+\[
+[a, b] + [c, d] = [a + c,\ b + d] \qquad
+[a, b] - [c, d] = [a - d,\ b - c] \qquad
+[a, b] * [c, d] = [\min P,\ \max P]
+\]
+where $P = \{ac, ad, bc, bd\}$, with the conventions $-\infty + n = -\infty$
+and $0 \cdot \infty = 0$:
+
+\codelines{Rascal}{rascal/src/Intervals.rsc}{44}{57}
+
+The join is the smallest interval that contains both,
+$[a, b] \sqcup [c, d] = [\min(a, c), \max(b, d)]$, and the meet is the
+intersection, which may be empty. Comparisons cut the interval with a half-line:
+$x < [c, d]$ keeps the part of $x$ below $d - 1$.
+
+\codelines{Rascal}{rascal/src/Intervals.rsc}{81}{93}
+
+For $\ne$ only a single value can be removed, and only when it is an end of the
+interval: $[0, 5] \ne [0, 0]$ gives $[1, 5]$, but $[0, 5] \ne [3, 3]$ stays
+$[0, 5]$, because $\{0, 1, 2, 4, 5\}$ is not an interval.
+
+\subsection{Refining states with conditions}
+
+A comparison $e_1\ \mathit{op}\ e_2$ is handled by the analyzer once for every
+domain. It evaluates both sides abstractly, restricts each against the other,
+and stores the result in the variables that appear alone on a side. In the
+false branch the operator is negated first, so $\mathtt{not}\ (x < 0)$ becomes
+$x \ge 0$; \texttt{mirror} turns $e_1 < e_2$ into $e_2 > e_1$ for the right side.
+
+\codelines{Rascal}{rascal/src/Analyzer.rsc}{84}{96}
+
+If a side becomes $\bot$, no concrete state can take that branch and the result
+is \texttt{unreachable()}, the bottom of abstract states.
+
+\subsection{A false alarm and a proof}
+
+The program
+\[
+\mathtt{if}\ x < 0\ \mathtt{then}\ y := 0 - x\ \mathtt{else}\ y := x;\ \mathtt{assert}\ y \ge 0
+\]
+is safe for every $x$. Starting with $x$ unknown, the two domains give:
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+point & signs & intervals \\
+\midrule
+then, after $x < 0$ & $x = -$ & $x = [-\infty, -1]$ \\
+then, after $y := 0 - x$ & $y = +$ & $y = [1, +\infty]$ \\
+else, after $x \ge 0$ & $x = \top$ & $x = [0, +\infty]$ \\
+else, after $y := x$ & $y = \top$ & $y = [0, +\infty]$ \\
+after the join & $y = \top$ & $y = [0, +\infty]$ \\
+$\mathtt{assert}\ y \ge 0$ & alarm & proved \\
+\bottomrule
+\end{tabular}
+\end{center}
+The signs cannot represent ``zero or positive'', so the else branch loses
+everything, and the alarm is false. The intervals represent it exactly and prove
+the assertion. This is Figure~\ref{fig:false-alarm} in a real program: the more
+precise domain avoids the forbidden zone.
+
+\subsection{Exercises}
+
+\begin{exercise}
+Compute $[-2, 3] * [4, 5]$ and $[0, +\infty] * [0, 0]$.
+\end{exercise}
+
+\paragraph{Solution.} The products of the first are $-8, -10, 12, 15$, so the
+result is $[-10, 15]$. The second is $[0, 0]$ by the convention $0 \cdot \infty = 0$,
+which is sound because every number of $[0, +\infty]$ times 0 is 0.
+
+\begin{exercise}
+What does \texttt{signRestrict("<", +, -)} return, and what does it mean for the
+analyzer?
+\end{exercise}
+
+\paragraph{Solution.} No positive number is below a negative one, so no atom
+survives and the result is $\bot$. The analyzer turns the branch into
+\texttt{unreachable()}: code guarded by such a test is dead.
+
+\begin{exercise}
+Add the value $\ge 0$ to the signs (and $\le 0$ for symmetry). Draw the new
+lattice and redo the table of the false alarm.
+\end{exercise}
+
+\paragraph{Solution.} The new lattice has $\bot$; then $-$, $0$, $+$; then
+$\le 0$ above $-$ and $0$, and $\ge 0$ above $0$ and $+$; then $\top$. The else
+branch now gives $x \ge 0$, then $y \ge 0$; the join with $+$ is $\ge 0$ and the
+assertion is proved.

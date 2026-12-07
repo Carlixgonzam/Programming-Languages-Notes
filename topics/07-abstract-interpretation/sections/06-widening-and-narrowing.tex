@@ -1,0 +1,118 @@
+\section{Widening and narrowing}
+\label{sec:widening}
+
+The signs have finite height, so Kleene's iteration on them always stops. The
+intervals do not: on $i := 0;\ \mathtt{while}\ i < 10\ \mathtt{do}\ i := i + 1$
+the iteration climbs $[0, 0], [0, 1], \ldots, [0, 10]$, eleven steps for a bound
+of 10, a million for a bound of a million, and forever for a loop whose bound is
+unknown. The course introduces widening and narrowing for this
+problem~\cite{cousot1977abstract,cousot2005course}.
+
+\subsection{Widening}
+
+\begin{definition}
+A \textbf{widening} is an operator $\nabla : A \times A \to A$ such that
+$x \sqsubseteq x \mathbin{\nabla} y$ and $y \sqsubseteq x \mathbin{\nabla} y$, and
+for every increasing chain $x_0 \sqsubseteq x_1 \sqsubseteq \cdots$ the sequence
+$y_0 = x_0$, $y_{n+1} = y_n \mathbin{\nabla} x_{n+1}$ becomes constant after
+finitely many steps.
+\end{definition}
+
+The first two conditions make $\nabla$ an over-approximation of the join, so
+replacing $\sqcup$ by $\nabla$ keeps the analysis sound. The third forces the
+iteration to stop. For intervals a bound that is still moving is sent to
+infinity:
+\[
+[a, b] \mathbin{\nabla} [c, d] = [\,c < a\ ?\ {-\infty} : a,\ \ d > b\ ?\ {+\infty} : b\,].
+\]
+A bound can only jump once, so the iteration stops after at most two jumps per
+variable.
+
+\subsection{Narrowing}
+
+Widening overshoots: it may answer $[0, +\infty]$ where $[0, 10]$ was possible.
+A second, decreasing iteration recovers part of the loss.
+
+\begin{definition}
+A \textbf{narrowing} is an operator $\Delta : A \times A \to A$ such that
+$y \sqsubseteq x$ implies $y \sqsubseteq x \mathbin{\Delta} y \sqsubseteq x$, and
+for every decreasing chain the sequence built with $\Delta$ becomes constant
+after finitely many steps.
+\end{definition}
+
+Starting from the post-fixpoint $x$ found by widening, $x \mathbin{\Delta} F^\sharp(x)$
+stays above the least fixpoint, so it is still sound, and it is smaller. For
+intervals only the infinite bounds are refined:
+\[
+[a, b] \mathbin{\Delta} [c, d] = [\,a = -\infty\ ?\ c : a,\ \ b = +\infty\ ?\ d : b\,].
+\]
+
+\subsection{The loop algorithm}
+
+The analyzer computes the abstract invariant of a loop in two phases: an
+increasing one with widening until a post-fixpoint is reached, then a decreasing
+one with narrowing until nothing changes. \texttt{loopStep} is the abstract
+version of $F(X) = S \cup \mathit{post}\llbracket C \rrbracket(\mathit{filter}_b X)$
+of Section~\ref{sec:collecting}.
+
+\codelines{Rascal}{rascal/src/Analyzer.rsc}{113}{129}
+
+For the signs the domain uses the join as widening and the meet as narrowing,
+which is enough because their height is finite.
+
+\begin{example}
+For $i := 0;\ \mathtt{while}\ i < 10\ \mathtt{do}\ i := i + 1$ the loop starts
+from $i = [0, 0]$:
+\begin{center}
+\begin{tabular}{llll}
+\toprule
+phase & current & $\mathtt{loopStep}$ & action \\
+\midrule
+widening & $[0, 0]$ & $[0, 0] \sqcup [1, 1] = [0, 1]$ & not below, widen to $[0, +\infty]$ \\
+widening & $[0, +\infty]$ & $[0, 0] \sqcup [1, 10] = [0, 10]$ & below, stop \\
+narrowing & $[0, +\infty]$ & $[0, 10]$ & narrow to $[0, 10]$ \\
+narrowing & $[0, 10]$ & $[0, 10]$ & unchanged, stop \\
+\bottomrule
+\end{tabular}
+\end{center}
+In the second step the test $i < 10$ cuts $[0, +\infty]$ to $[0, 9]$ before the
+body adds one. At the exit, $i \ge 10$ meets $[0, 10]$ in $[10, 10]$: the
+analyzer finds the exact final value in four steps instead of eleven.
+\end{example}
+
+\begin{example}
+For $x := 5;\ \mathtt{while}\ x > 0\ \mathtt{do}\ x := x - 2$, widening sends the
+lower bound to $-\infty$, giving $[-\infty, 5]$; the test $x > 0$ and the body
+give $[-1, 3]$, and narrowing brings the invariant to $[-1, 5]$. The exit is
+$x \in [-1, 0]$. An $\mathtt{assert}\ x = 0$ after the loop raises an alarm, and
+it is a real one: the program ends with $x = -1$. After the assertion the
+analyzer continues with $x = [0, 0]$, the states that passed it.
+\end{example}
+
+\subsection{Exercises}
+
+\begin{exercise}
+Analyze $x := 0;\ \mathtt{while}\ x < 100\ \mathtt{do}\ x := x + 3$ with intervals.
+\end{exercise}
+
+\paragraph{Solution.} Widening: $[0, 0]$ and $[0, 3]$ give $[0, +\infty]$; then
+$x < 100$ gives $[0, 99]$, the body $[3, 102]$, and the join with $[0, 0]$ is
+$[0, 102]$, below $[0, +\infty]$. Narrowing gives $[0, 102]$, which is stable.
+The exit is $x \in [100, 102]$; the real program ends with $x = 102$.
+
+\begin{exercise}
+What would the previous exercise give without narrowing?
+\end{exercise}
+
+\paragraph{Solution.} The invariant would stay $[0, +\infty]$ and the exit would
+be $[100, +\infty]$: sound, but it says nothing about an upper bound.
+
+\begin{exercise}
+Why not decrease with the meet $\sqcap$ until it stabilizes, instead of using a
+narrowing?
+\end{exercise}
+
+\paragraph{Solution.} The intervals also have infinite decreasing chains, such
+as $[0, +\infty] \sqsupset [1, +\infty] \sqsupset [2, +\infty] \sqsupset \cdots$, so
+the decreasing iteration may never stop. Narrowing refines only infinite bounds,
+and each bound can be refined once.

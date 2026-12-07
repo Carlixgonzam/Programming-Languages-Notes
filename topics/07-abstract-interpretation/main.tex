@@ -1,0 +1,26 @@
+\documentclass[11pt]{article}
+
+\input{../../common/preamble.tex}
+\input{../../common/macros.tex}
+\input{../../common/theorems.tex}
+
+\title{Abstract Interpretation: Static Analysis by Approximation}
+\author{CG}
+\date{\today}
+
+\begin{document}
+\maketitle
+\tableofcontents
+
+\input{sections/01-the-verification-problem.tex}
+\input{sections/02-lattices-and-fixpoints.tex}
+\input{sections/03-collecting-semantics.tex}
+\input{sections/04-galois-connections.tex}
+\input{sections/05-abstract-domains.tex}
+\input{sections/06-widening-and-narrowing.tex}
+\input{sections/07-the-analyzer.tex}
+
+\bibliographystyle{plain}
+\bibliography{../../common/bibliography,references}
+
+\end{document}

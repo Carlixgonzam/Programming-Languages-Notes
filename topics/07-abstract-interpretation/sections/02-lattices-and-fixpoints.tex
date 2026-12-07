@@ -1,0 +1,145 @@
+\section{Lattices and fixpoints}
+\label{sec:lattices}
+
+The course spends several lectures on the mathematics that abstract
+interpretation needs~\cite{cousot2005course}; Davey and
+Priestley~\cite{davey2002lattices} is the usual reference. Two ideas matter:
+abstract values are ordered by precision, and the meaning of a loop is the
+least fixpoint of a function.
+
+\subsection{Orders and lattices}
+
+\begin{definition}
+A \textbf{partial order} $\sqsubseteq$ on a set $L$ is reflexive, antisymmetric
+and transitive. An \textbf{upper bound} of $X \subseteq L$ is an $u$ with
+$x \sqsubseteq u$ for every $x \in X$; the \textbf{least upper bound} $\bigsqcup X$
+is the smallest of them. Lower bounds and the \textbf{greatest lower bound}
+$\bigsqcap X$ are defined in the same way.
+\end{definition}
+
+\begin{definition}
+A \textbf{lattice} is a partial order where every pair $x, y$ has a least upper
+bound $x \sqcup y$ (the \textbf{join}) and a greatest lower bound $x \sqcap y$
+(the \textbf{meet}). It is \textbf{complete} if every subset has both; then it
+has a least element $\bot = \bigsqcup \emptyset$ and a greatest element
+$\top = \bigsqcap \emptyset$.
+\end{definition}
+
+\begin{example}
+The subsets of a set, $\mathcal{P}(S)$, ordered by $\subseteq$, form a complete
+lattice with $\sqcup = \cup$, $\sqcap = \cap$, $\bot = \emptyset$ and $\top = S$.
+\end{example}
+
+\begin{example}
+The \textbf{sign lattice} has five elements: $\bot$ (no value), $-$, $0$, $+$ and
+$\top$ (any value). In abstract interpretation the order reads ``is more precise
+than'': $- \sqsubseteq \top$ because knowing that a number is negative says more
+than knowing nothing. Figure~\ref{fig:hasse} shows it next to a piece of the
+interval lattice.
+\end{example}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[node distance=9mm, every node/.style={font=\small}]
+  \node (top) at (0,2.4) {$\top$};
+  \node (neg) at (-1.2,1.2) {$-$};
+  \node (zer) at (0,1.2) {$0$};
+  \node (pos) at (1.2,1.2) {$+$};
+  \node (bot) at (0,0) {$\bot$};
+  \draw (bot) -- (neg) -- (top);
+  \draw (bot) -- (zer) -- (top);
+  \draw (bot) -- (pos) -- (top);
+\end{tikzpicture}
+\qquad\qquad
+\begin{tikzpicture}[every node/.style={font=\small}]
+  \node (top) at (0,3.6) {$[-\infty, +\infty]$};
+  \node (dots) at (0,2.9) {$\vdots$};
+  \node (a) at (0,2.2) {$[-1, 1]$};
+  \node (b) at (-1,1.4) {$[-1, 0]$};
+  \node (c) at (1,1.4) {$[0, 1]$};
+  \node (d) at (-2,0.6) {$[-1, -1]$};
+  \node (e) at (0,0.6) {$[0, 0]$};
+  \node (f) at (2,0.6) {$[1, 1]$};
+  \node (bot) at (0,-0.4) {$\bot$};
+  \draw (bot) -- (d) -- (b) -- (a);
+  \draw (bot) -- (e) -- (b);
+  \draw (e) -- (c) -- (a);
+  \draw (bot) -- (f) -- (c);
+  \draw (a) -- (dots);
+\end{tikzpicture}
+\caption{Hasse diagrams of the sign lattice and of part of the interval
+lattice. Lines go up from the more precise value to the less precise one.}
+\label{fig:hasse}
+\end{figure}
+
+\begin{definition}
+The \textbf{height} of a lattice is the length of its longest strictly
+increasing chain $x_0 \sqsubset x_1 \sqsubset \cdots$. The signs have height 2.
+The intervals have infinite height: $[0,0] \sqsubset [0,1] \sqsubset [0,2] \sqsubset \cdots$
+never stops.
+\end{definition}
+
+\subsection{Fixpoints}
+
+\begin{definition}
+A function $f : L \to L$ is \textbf{monotone} if $x \sqsubseteq y$ implies
+$f(x) \sqsubseteq f(y)$. A \textbf{fixpoint} of $f$ is an $x$ with $f(x) = x$; a
+\textbf{post-fixpoint} is an $x$ with $f(x) \sqsubseteq x$. The least fixpoint
+is written $\mathrm{lfp}\, f$.
+\end{definition}
+
+\begin{theorem}[Knaster--Tarski~\cite{tarski1955lattice}]
+A monotone function on a complete lattice has a least fixpoint, and it is the
+meet of its post-fixpoints: $\mathrm{lfp}\, f = \bigsqcap \{x \mid f(x) \sqsubseteq x\}$.
+\end{theorem}
+
+The theorem says the fixpoint exists, not how to find it. Kleene's iteration
+computes it by starting at $\bot$ and applying $f$ until nothing changes.
+
+\begin{theorem}[Kleene]
+If $f$ is monotone and preserves the least upper bounds of increasing chains,
+then $\mathrm{lfp}\, f = \bigsqcup_{n \ge 0} f^n(\bot)$, the limit of
+$\bot \sqsubseteq f(\bot) \sqsubseteq f(f(\bot)) \sqsubseteq \cdots$.
+\end{theorem}
+
+In a lattice of finite height the chain becomes constant after finitely many
+steps, and the last element is the least fixpoint. In a lattice of infinite
+height it may climb forever; Section~\ref{sec:widening} deals with that.
+
+\begin{example}
+On $\mathcal{P}(\mathbb{Z})$ let $f(X) = \{0\} \cup \{x + 1 \mid x \in X,\ x < 3\}$.
+Kleene's iteration gives
+\[
+\emptyset,\ \{0\},\ \{0, 1\},\ \{0, 1, 2\},\ \{0, 1, 2, 3\},\ \{0, 1, 2, 3\},
+\]
+so $\mathrm{lfp}\, f = \{0, 1, 2, 3\}$: the values that a counter starting at 0
+and incremented while below 3 can take.
+\end{example}
+
+\subsection{Exercises}
+
+\begin{exercise}
+Is $\{1, 2, 3, 6\}$ ordered by divisibility a lattice? What are $2 \sqcup 3$
+and $2 \sqcap 3$?
+\end{exercise}
+
+\paragraph{Solution.} Yes. The join is the least common multiple and the meet
+the greatest common divisor, both inside the set: $2 \sqcup 3 = 6$ and
+$2 \sqcap 3 = 1$.
+
+\begin{exercise}
+Find all fixpoints of $f(X) = X \cup \{0\}$ on $\mathcal{P}(\{0, 1\})$, and its
+least fixpoint.
+\end{exercise}
+
+\paragraph{Solution.} The fixpoints are the sets that contain 0: $\{0\}$ and
+$\{0, 1\}$. The least is $\{0\}$, which Kleene's iteration reaches in one step
+from $\emptyset$.
+
+\begin{exercise}
+Why does Kleene's iteration on the signs always stop after at most three steps?
+\end{exercise}
+
+\paragraph{Solution.} Each step either stays put or goes strictly up, and the
+longest strictly increasing chain is $\bot \sqsubset - \sqsubset \top$, of
+length 2. After $\bot$ and at most two strict steps the next one repeats.
