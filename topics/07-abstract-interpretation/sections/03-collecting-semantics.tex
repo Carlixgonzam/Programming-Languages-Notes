@@ -1,0 +1,112 @@
+\section{Collecting semantics}
+\label{sec:collecting}
+
+The semantics of the previous topic follow one execution at a time. An analyzer
+needs the opposite view: the set of all states a program can reach, from all its
+inputs at once. This is the \textbf{collecting semantics} of the
+course~\cite{cousot2005course}, and it is the reference that every abstraction
+approximates.
+
+\subsection{The language}
+
+The analyzer works on a small \textsc{While} language with assertions:
+\[
+\begin{array}{rcl}
+e & ::= & n \mid x \mid e + e \mid e - e \mid e * e \\
+b & ::= & \mathtt{true} \mid \mathtt{false} \mid e < e \mid e \le e \mid e > e \mid e \ge e \mid e = e \mid \mathtt{not}\ b \mid b\ \mathtt{and}\ b \\
+C & ::= & x := e \mid \mathtt{skip} \mid C ; C \mid \mathtt{if}\ b\ \mathtt{then}\ C\ \mathtt{else}\ C \mid \mathtt{while}\ b\ \mathtt{do}\ C \mid \mathtt{assert}\ b
+\end{array}
+\]
+In Rascal the abstract syntax is three data types:
+
+\codelines{Rascal}{rascal/src/While.rsc}{38}{48}
+
+A state $\sigma \in \Sigma = \mathit{Var} \to \mathbb{Z}$ gives each variable a
+value, and $\llbracket e \rrbracket \sigma$ and $\llbracket b \rrbracket \sigma$
+evaluate expressions as in the big-step semantics of the previous topic; in the
+code they are \texttt{evalE}, \texttt{evalB} and \texttt{evalC}. An assertion
+whose condition is false stops the program with an error.
+
+\subsection{From states to sets of states}
+
+The collecting semantics maps a set of input states to the set of output
+states, $\mathit{post}\llbracket C \rrbracket : \mathcal{P}(\Sigma) \to \mathcal{P}(\Sigma)$.
+Conditions act as filters:
+\[
+\mathit{filter}_b(S) = \{\sigma \in S \mid \llbracket b \rrbracket \sigma = \mathit{true}\}.
+\]
+Then
+\[
+\begin{array}{lcl}
+\mathit{post}\llbracket x := e \rrbracket S & = & \{\sigma[x \mapsto \llbracket e \rrbracket \sigma] \mid \sigma \in S\} \\
+\mathit{post}\llbracket \mathtt{skip} \rrbracket S & = & S \\
+\mathit{post}\llbracket C_1 ; C_2 \rrbracket S & = & \mathit{post}\llbracket C_2 \rrbracket (\mathit{post}\llbracket C_1 \rrbracket S) \\
+\mathit{post}\llbracket \mathtt{if}\ b\ \mathtt{then}\ C_1\ \mathtt{else}\ C_2 \rrbracket S & = & \mathit{post}\llbracket C_1 \rrbracket (\mathit{filter}_b S) \cup \mathit{post}\llbracket C_2 \rrbracket (\mathit{filter}_{\neg b} S) \\
+\mathit{post}\llbracket \mathtt{assert}\ b \rrbracket S & = & \mathit{filter}_b S \\
+\mathit{post}\llbracket \mathtt{while}\ b\ \mathtt{do}\ C \rrbracket S & = & \mathit{filter}_{\neg b}(\mathrm{lfp}\, F) \quad\text{where } F(X) = S \cup \mathit{post}\llbracket C \rrbracket (\mathit{filter}_b X)
+\end{array}
+\]
+The assertion $\mathtt{assert}\ b$ is safe for the input set $S$ when
+$\mathit{filter}_{\neg b}(S) = \emptyset$; the states that pass it are those that
+satisfy $b$.
+
+The loop is the interesting case. $F(X)$ says: the states at the loop head are
+the initial states, plus those obtained by running the body once from a state
+at the head where $b$ holds. The least fixpoint of $F$ is the set of all states
+ever seen at the loop head. $F$ is monotone on the complete lattice
+$\mathcal{P}(\Sigma)$, so Knaster--Tarski guarantees that it exists.
+
+\begin{example}
+For $i := 0;\ \mathtt{while}\ i < 10\ \mathtt{do}\ i := i + 1$, writing a state by
+the value of $i$, the loop starts from $S = \{0\}$ and Kleene's iteration gives
+\[
+\emptyset,\ \{0\},\ \{0, 1\},\ \{0, 1, 2\},\ \ldots,\ \{0, 1, \ldots, 10\},\ \{0, 1, \ldots, 10\}.
+\]
+The loop head sees $\{0, \ldots, 10\}$ and the loop exits with
+$\mathit{filter}_{i \ge 10}\{0, \ldots, 10\} = \{10\}$. It took twelve iterations;
+with $i < 1000000$ it would take a million.
+\end{example}
+
+\subsection{Invariants are post-fixpoints}
+
+The collecting semantics connects to the axiomatic semantics. A loop invariant
+$I$, read as the set of states that satisfy it, must contain the initial states
+and be preserved by the body, which is exactly $F(I) \subseteq I$: invariants are
+the post-fixpoints of $F$. By Knaster--Tarski the least fixpoint is the
+intersection of all of them, so $\mathrm{lfp}\, F$ is the \textbf{strongest
+invariant}. Abstract interpretation computes an invariant automatically by
+computing an approximation of this fixpoint.
+
+The collecting semantics cannot be computed in general: the sets can be infinite
+and the iteration can be infinite, as Rice's theorem predicts. The next section
+replaces the sets by simpler objects.
+
+\subsection{Exercises}
+
+\begin{exercise}
+Compute the collecting semantics of
+$\mathtt{if}\ x < 0\ \mathtt{then}\ y := 0 - x\ \mathtt{else}\ y := x$ for the input
+set where $x \in \{-2, 0, 3\}$, and decide whether $\mathtt{assert}\ y \ge 0$ is safe.
+\end{exercise}
+
+\paragraph{Solution.} The filter $x < 0$ keeps $x = -2$, which gives $y = 2$; the
+other branch keeps $x \in \{0, 3\}$, which give $y = 0$ and $y = 3$. The output
+has $y \in \{0, 2, 3\}$, so $\mathit{filter}_{y < 0}$ is empty and the assertion is safe.
+
+\begin{exercise}
+For $x := 5;\ \mathtt{while}\ x > 0\ \mathtt{do}\ x := x - 2$, give the states at
+the loop head and at the exit.
+\end{exercise}
+
+\paragraph{Solution.} At the head $x \in \{5, 3, 1, -1\}$; at the exit
+$\mathit{filter}_{x \le 0}$ leaves $x = -1$.
+
+\begin{exercise}
+Is $x \ge 0$ an invariant of the loop of the previous exercise? And $x \ge -1$?
+Relate the answer to post-fixpoints.
+\end{exercise}
+
+\paragraph{Solution.} $x \ge 0$ is not: from $x = 1$ the body reaches $-1$, so
+$\{x \mid x \ge 0\}$ is not a post-fixpoint of $F$. $x \ge -1$ is: it contains the
+initial state 5, and from $x > 0$ the body gives $x - 2 \ge -1$. As a
+post-fixpoint it contains the least fixpoint $\{5, 3, 1, -1\}$.

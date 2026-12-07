@@ -1,0 +1,149 @@
+\section{Galois connections}
+\label{sec:galois}
+
+Abstract interpretation replaces the sets of the collecting semantics by
+abstract values, and the concrete operations by abstract ones. Galois
+connections, introduced in this role by Cousot and Cousot~\cite{cousot1977abstract,cousot1979systematic},
+make the replacement precise and say when it is sound.
+
+\subsection{Abstraction and concretization}
+
+\begin{definition}
+Let $(C, \subseteq)$ be the concrete lattice and $(A, \sqsubseteq)$ the abstract
+one. A \textbf{Galois connection} is a pair of monotone functions, the
+\textbf{abstraction} $\alpha : C \to A$ and the \textbf{concretization}
+$\gamma : A \to C$, such that for every $c$ and $a$
+\[
+\alpha(c) \sqsubseteq a \iff c \subseteq \gamma(a).
+\]
+\end{definition}
+
+$\gamma(a)$ is the set of concrete values that $a$ stands for; $\alpha(c)$ is the
+most precise abstract value that covers $c$.
+
+\begin{example}
+For the signs, with $C = \mathcal{P}(\mathbb{Z})$,
+\[
+\gamma(\bot) = \emptyset \quad
+\gamma(-) = \{n \mid n < 0\} \quad
+\gamma(0) = \{0\} \quad
+\gamma(+) = \{n \mid n > 0\} \quad
+\gamma(\top) = \mathbb{Z}
+\]
+and $\alpha(S)$ is the smallest sign whose concretization contains $S$:
+$\alpha(\{3, 7\}) = +$, $\alpha(\{-1, 0\}) = \top$, $\alpha(\emptyset) = \bot$.
+\end{example}
+
+\begin{example}
+For the intervals, $\gamma([a, b]) = \{n \mid a \le n \le b\}$ with
+$a, b \in \mathbb{Z} \cup \{-\infty, +\infty\}$, and
+$\alpha(S) = [\min S, \max S]$, with $-\infty$ or $+\infty$ when $S$ is unbounded.
+$\alpha(\{1, 5, 9\}) = [1, 9]$: the abstraction forgets that 2, 3 and 4 are missing.
+\end{example}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[every node/.style={font=\small}]
+  \node (c) at (0,0) {$\{3, 7\}$};
+  \node (gc) at (0,1.6) {$\{1, 2, 3, \ldots\}$};
+  \node (a) at (4,0.8) {$+$};
+  \draw[flecha] (c) -- node[below, font=\footnotesize] {$\alpha$} (a);
+  \draw[flecha] (a) -- node[above, font=\footnotesize] {$\gamma$} (gc);
+  \draw[dashed] (c) -- node[left, font=\footnotesize] {$\subseteq$} (gc);
+  \node at (0,-0.7) {$\mathcal{P}(\mathbb{Z})$};
+  \node at (4,-0.7) {signs};
+\end{tikzpicture}
+\caption{Going up to the abstraction and back loses information but never
+values: $\{3, 7\} \subseteq \gamma(\alpha(\{3, 7\}))$.}
+\label{fig:galois}
+\end{figure}
+
+\begin{proposition}
+In a Galois connection $c \subseteq \gamma(\alpha(c))$ and
+$\alpha(\gamma(a)) \sqsubseteq a$.
+\end{proposition}
+
+\begin{proof}
+Take $a = \alpha(c)$ in the definition: $\alpha(c) \sqsubseteq \alpha(c)$ gives
+$c \subseteq \gamma(\alpha(c))$. Take $c = \gamma(a)$: $\gamma(a) \subseteq \gamma(a)$
+gives $\alpha(\gamma(a)) \sqsubseteq a$.
+\end{proof}
+
+The first inequality, drawn in Figure~\ref{fig:galois}, is the over-approximation
+of Section~\ref{sec:verification}.
+
+\subsection{Sound abstract operations}
+
+\begin{definition}
+An abstract function $f^\sharp : A \to A$ is a \textbf{sound} approximation of
+$f : C \to C$ if $f(\gamma(a)) \subseteq \gamma(f^\sharp(a))$ for every $a$.
+The \textbf{best} approximation is $f^\sharp = \alpha \circ f \circ \gamma$.
+\end{definition}
+
+Soundness says: concretize, apply the real operation, and the result is
+covered by the abstract result. The best approximation is the most precise
+sound one, but it is a definition, not an algorithm; in practice each abstract
+operation is written by hand and checked against it.
+
+\begin{example}
+The best abstract addition of signs on $+$ and $-$ is
+$\alpha(\{x + y \mid x > 0, y < 0\}) = \alpha(\mathbb{Z}) = \top$. On $+$ and $+$
+it is $\alpha(\{x + y \mid x, y > 0\}) = +$.
+\end{example}
+
+\begin{theorem}[Fixpoint transfer]
+If $F^\sharp$ is a monotone sound approximation of $F$, then
+$\mathrm{lfp}\, F \subseteq \gamma(a)$ for every post-fixpoint $a$ of $F^\sharp$,
+in particular for $\mathrm{lfp}\, F^\sharp$.
+\end{theorem}
+
+\begin{proof}
+If $F^\sharp(a) \sqsubseteq a$ then $F(\gamma(a)) \subseteq \gamma(F^\sharp(a)) \subseteq \gamma(a)$,
+so $\gamma(a)$ is a post-fixpoint of $F$, and Knaster--Tarski gives
+$\mathrm{lfp}\, F \subseteq \gamma(a)$.
+\end{proof}
+
+This theorem is the reason the method works: to over-approximate the loop of the
+collecting semantics it is enough to find a post-fixpoint in the abstract world,
+where the computation is cheap.
+
+\subsection{Non-relational abstraction of states}
+
+States map variables to integers, so a set of states is abstracted variable by
+variable: an abstract state maps each variable to an abstract value,
+\[
+\alpha(S) = \lambda x.\ \alpha(\{\sigma(x) \mid \sigma \in S\}), \qquad
+\gamma(m) = \{\sigma \mid \sigma(x) \in \gamma(m(x)) \text{ for all } x\}.
+\]
+This is a \textbf{non-relational} abstraction: it keeps what each variable can
+be, but not how variables relate. For $S = \{(x{=}1, y{=}1), (x{=}2, y{=}2)\}$ it
+gives $x \in [1, 2]$, $y \in [1, 2]$, whose concretization also contains
+$(x{=}1, y{=}2)$; the fact $x = y$ is lost. Section~\ref{sec:analyzer} returns to
+relational domains, which keep it.
+
+\subsection{Exercises}
+
+\begin{exercise}
+Compute $\alpha(\{-4, -1\})$ and $\alpha(\{-4, 0\})$ for the signs and the
+intervals.
+\end{exercise}
+
+\paragraph{Solution.} Signs: $-$ and $\top$. Intervals: $[-4, -1]$ and $[-4, 0]$.
+The intervals keep the second set precise because they can say ``zero or
+negative'', which the signs cannot.
+
+\begin{exercise}
+Give the best abstract multiplication of signs.
+\end{exercise}
+
+\paragraph{Solution.} $\bot$ with anything is $\bot$; $0$ with anything else is
+$0$; equal non-zero signs give $+$; different non-zero signs give $-$; $\top$
+with $+$, $-$ or $\top$ gives $\top$.
+
+\begin{exercise}
+Show that $f^\sharp(a) = \top$ is always a sound approximation, and say why it
+is useless.
+\end{exercise}
+
+\paragraph{Solution.} $\gamma(\top)$ is everything, so it contains $f(\gamma(a))$.
+It is the abstract version of the analyzer that always raises an alarm.

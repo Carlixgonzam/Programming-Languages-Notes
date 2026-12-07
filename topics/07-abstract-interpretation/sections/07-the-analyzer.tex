@@ -1,0 +1,119 @@
+\section{The analyzer}
+\label{sec:analyzer}
+
+The personal project of the course is a static analyzer for a small imperative
+language~\cite{cousot2005course}. This section puts together the pieces of the
+previous ones into the analyzer of \texttt{code/rascal}, and ends with what lies
+beyond non-relational domains.
+
+\subsection{Abstract execution}
+
+An abstract state is either \texttt{unreachable()} or a map from variables to
+abstract values; a missing variable means $\top$. \texttt{post} is the abstract
+version of the collecting semantics of Section~\ref{sec:collecting}, case by case:
+
+\codelines{Rascal}{rascal/src/Analyzer.rsc}{98}{111}
+
+The conditional refines the state in each branch and joins the results; the
+loop computes the invariant of Section~\ref{sec:widening} and leaves with the
+negated condition; an assertion keeps the states that pass it.
+
+\subsection{Alarms and soundness}
+
+\texttt{alarms} walks the program with the same states and reports every
+assertion whose negation is still reachable:
+
+\codelines{Rascal}{rascal/src/Analyzer.rsc}{131}{139}
+
+The alarms are computed after the loop invariants are known, not during the
+iteration, because the states of an unfinished iteration do not yet cover all
+executions. The function \texttt{sound} turns the definition of soundness into a
+test: it runs the program concretely and checks that every final value is in
+the concretization of the abstract one.
+
+\codelines{Rascal}{rascal/src/Analyzer.rsc}{145}{150}
+
+\subsection{Results}
+
+\begin{center}
+\begin{tabular}{llll}
+\toprule
+program & input & signs & intervals \\
+\midrule
+\texttt{countUp} & & $i = +$ & $i = [10, 10]$ \\
+\texttt{factorial} & $n \ge 0$ & $f = +$, $n = \top$ & $f = [1, +\infty]$, $n = [0, 0]$ \\
+\texttt{absolute} & & false alarm & proved \\
+\texttt{countDown}, $\mathtt{assert}\ x = 0$ & & $x = \top$, alarm & $x = [-1, 0]$, alarm \\
+\bottomrule
+\end{tabular}
+\end{center}
+For \texttt{factorial} the signs start from $n = +$ and the intervals from
+$n = [0, 7]$. The values come from \texttt{analyze} and \texttt{check}; the tests of
+\texttt{Signs.rsc} and \texttt{Intervals.rsc} check the main ones and run
+\texttt{sound} on several concrete inputs.
+
+\subsection{Beyond intervals}
+
+Both domains are non-relational, and Section~\ref{sec:galois} showed what they
+lose. The program
+\[
+x := 0;\ y := 0;\ \mathtt{while}\ x < 10\ \mathtt{do}\ (x := x + 1;\ y := y + 1);\ \mathtt{assert}\ x = y
+\]
+is safe, but the intervals give $x = [10, 10]$ and $y = [0, +\infty]$: nothing
+bounds $y$ inside the loop, because the test is on $x$, and the assertion raises
+a false alarm.
+
+\paragraph{Relational domains.} The \textbf{octagons} of
+Min\'e~\cite{mine2006octagon} keep constraints $\pm x \pm y \le c$, enough to know
+$x - y = 0$ throughout the loop, at a cubic cost in the number of variables.
+The \textbf{polyhedra} of Cousot and Halbwachs~\cite{cousot1978linear} keep any
+linear inequalities, at an exponential cost in the worst case. The course covers
+polyhedra in its last lectures and leaves octagons as optional homework.
+
+\paragraph{Astr\'ee.} The last lecture presents
+Astr\'ee~\cite{blanchet2003astree}, an analyzer built on these ideas, with
+intervals, octagons and many domains specialized for control software. It proved
+the absence of run-time errors in the flight control software of Airbus planes,
+hundreds of thousands of lines of C, with no false alarms. The method is the
+same as here; the difference is in the choice and combination of domains.
+
+\subsection{Exercises}
+
+\begin{exercise}
+Write a \textbf{constant propagation} domain: an abstract value is $\bot$, a
+single integer $n$, or $\top$. Which functions does the \texttt{domain} record
+need?
+\end{exercise}
+
+\paragraph{Solution.} The lattice is flat: $n \sqcup n = n$ and $n \sqcup m = \top$
+for $n \ne m$. \texttt{constant(n)} is $n$; an operation on two constants
+computes the result and any $\top$ gives $\top$; \texttt{restrict("==", a, n)}
+gives $n$ when $a$ is $\top$ and $\bot$ when $a$ is a different constant. The
+height is finite, so \texttt{widen} can be the join and \texttt{narrow} the meet.
+Nothing in \texttt{Analyzer.rsc} changes.
+
+\begin{exercise}
+Write a \textbf{parity} domain with the values $\bot$, even, odd and $\top$, and
+give a program where it proves an assertion that intervals cannot.
+\end{exercise}
+
+\paragraph{Solution.} Even plus odd is odd, even times anything is even, and
+the lattice has the same shape as the signs without the middle atom. In
+\[
+x := 0;\ \mathtt{while}\ x < 100\ \mathtt{do}\ (\mathtt{assert}\ x \ne 1;\ x := x + 2)
+\]
+parity proves the assertion, because $x$ stays even and no even value equals 1.
+The intervals know only $x = [0, 99]$ inside the loop, which contains 1, so they
+raise a false alarm.
+
+\begin{exercise}
+Explain why the analyzer is sound for every domain that satisfies the
+conditions of Sections~\ref{sec:galois} and~\ref{sec:widening}.
+\end{exercise}
+
+\paragraph{Solution.} Each case of \texttt{post} is built from sound domain
+operations, and composition preserves soundness. For a loop, widening reaches a
+post-fixpoint of a sound $F^\sharp$, and the fixpoint transfer theorem says it
+covers the least fixpoint of $F$; narrowing stays above it. So the concrete
+states at every point are in the concretization of the abstract ones, and an
+assertion without alarm cannot fail.
